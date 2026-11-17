@@ -90,8 +90,8 @@ def test_researcher_resolves_searched_pages_and_ends_with_its_finish_report(monk
     assert messages[-1].content == f"Stanisław Lem\n\nSources:\n{SOLARIS}"
     assert policy.i == 4
     assert state["pages"] == {SOLARIS: 64199}
-    assert posted == [("search", {"query": "Solaris novel author", "limit": 5}),
-                      ("find", {"page_id": 64199, "pattern": "Lem", "max_entries": 16})]
+    assert posted == [("search", {"query": "Solaris novel author", "limit": 5, "source": "wikipedia"}),
+                      ("find", {"page_id": 64199, "pattern": "Lem", "max_entries": 16, "source": "wikipedia"})]
     search, unknown, found, invalid, valid = (json.loads(m.content) for m in messages if m.type == "tool")
     assert search == [{"url": SOLARIS, "title": "Solaris (novel)",
                        "snippet": "Solaris () is a 1961 science fiction novel"}]
@@ -461,3 +461,22 @@ def test_async_context_check_runs_tokenization_off_event_loop(monkeypatch, tmp_p
         assert state["end_status"] == "context_limit"
     else:
         assert state["messages"][-1].content == "Done"
+
+
+@pytest.mark.parametrize("method", ["search", "open", "find"])
+def test_retrieval_source_is_episode_scoped(monkeypatch, tmp_path, method):
+    from types import SimpleNamespace
+    requests = []
+    def respond(request):
+        requests.append(json.loads(request.content))
+        return httpx.Response(200, json={})
+    client = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: client(
+        transport=httpx.MockTransport(respond), **kwargs))
+    monkeypatch.setenv("AGENTIC_RAG_API_KEY", "test-key")
+    for source in ("browsecomp_plus", None):
+        context = {"directory": str(tmp_path)}
+        if source:
+            context["search_source"] = source
+        asyncio.run(agentic_rag.request_search_api(method, {}, SimpleNamespace(context=context)))
+    assert [request["source"] for request in requests] == ["browsecomp_plus", "wikipedia"]

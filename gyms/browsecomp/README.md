@@ -1,8 +1,9 @@
 # BrowseComp-Plus
 
 This gym uses BrowseComp-Plus questions and answers with the shared WideSeek
-agentic-rag harness and hosted Search API (`source=wikipedia`). It does not use
-the old BrowseComp-Plus retrieval corpus or claim official live-web reproduction.
+agentic-rag harness and hosted Search API (`source=browsecomp_plus`). It uses the hosted
+BrowseComp-Plus corpus rather than the former local retrieval service. This is a
+fixed-corpus evaluation, not an official live-web reproduction.
 
 ## Setup
 

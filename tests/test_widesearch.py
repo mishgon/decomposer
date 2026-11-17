@@ -228,3 +228,7 @@ def test_watch_scores_new_episodes_reuses_results_and_bounds_retries(monkeypatch
     assert calls.count('2') == (0 if failure == 'credentials' else 1)
     summary = json.loads((root / 'evaluation/summary.json').read_text())
     assert summary['status'] == ('needs_attention' if failure in ['permanent', 'credentials'] else 'completed')
+
+
+def test_widesearch_keeps_wikipedia_corpus():
+    assert run.parser().parse_args([]).retrieval_source == "wikipedia"
