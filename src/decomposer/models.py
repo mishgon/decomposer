@@ -117,6 +117,7 @@ def create_model(
         "vllm/decomposer_manager_qwen35_4b_sft_1_0_0",
         "vllm/decomposer_manager_qwen35_4b_sft_1_2_0",
         "vllm/decomposer_manager_qwen35_4b_sft_1_4_0",
+        "vllm/decomposer_manager_qwen35_4b_sft_2_0_0",
         "lmrouter/qwen_3_8_27b_medium_thinking",
         "lmrouter/qwen_3_8_flash_next_non_thinking",
         "lmrouter/qwen_3_8_flash_next_low_thinking",
@@ -152,6 +153,7 @@ def create_model(
             | "vllm/decomposer_manager_qwen35_4b_sft_1_2_0"
             | "vllm/decomposer_manager_qwen35_4b_sft_1_4_0"
             | "vllm/decomposer_manager_qwen35_4b_sft_1_5_0"
+            | "vllm/decomposer_manager_qwen35_4b_sft_2_0_0"
         ):
             sft = model_id.startswith("vllm/decomposer_manager_qwen35_4b_sft_")
             early_sft = model_id == "vllm/decomposer_manager_qwen35_4b_sft_1_0_0"

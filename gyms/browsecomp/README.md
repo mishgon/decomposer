@@ -95,11 +95,19 @@ Choose a Python factory with `--agent`:
 | `decomposer_4b_non_thinking` | Qwen3.5-4B non-thinking | Decomposer |
 | `decomposer_sft_1_0_0` | Decomposer manager SFT 1.0.0 | Decomposer |
 | `decomposer_sft_1_2_0` | Decomposer manager SFT 1.2.0 | Decomposer |
+| `decomposer_sft_2_0_0` | Decomposer manager SFT 2.0.0 | Decomposer |
 
 Decomposer variants use the OCC `researcher` graph. The `researcher` alias is also the OCC single agent;
 `decomposer` uses the Flash Next manager. Legacy model factories remain available,
 but now use the shared research protocol. Start new runs after this migration;
 do not combine their metrics with results from the old retrieval harness.
+
+For SFT 2.0.0, use `--agent decomposer_sft_2_0_0` and serve
+`decomposer-manager-qwen35-4b-sft-2.0.0` at `http://127.0.0.1:18024/v1`
+on the evaluation host. It uses Qwen3.5-4B non-thinking sampling and OCC workers.
+The checkpoint is `decomposer-datasets/decomposer-manager-qwen35-4b-sft`,
+revision `v2.0.0`; merge its adapter with the exact base recorded in
+`adapter_config.json` if merged weights are unavailable.
 
 SFT 1.0.0 is available for historical comparisons through `decomposer_sft_1_0_0`.
 Its server must serve `decomposer-manager-qwen35-4b-sft-1.0.0` on

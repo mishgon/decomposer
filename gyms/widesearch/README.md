@@ -29,10 +29,12 @@ python -c 'from transformers import AutoTokenizer; AutoTokenizer.from_pretrained
 ```
 
 Use `--agent researcher_occ_non_thinking` for the OCC single-agent baseline.
+For SFT 2.0.0, prepare the model server as described in
+[BrowseComp evaluation variants](../browsecomp/README.md#evaluation-variants).
 
 ```bash
 PYTHONPATH=src:. python -m gyms.widesearch.run \
-  --agent decomposer_sft_1_4_0 --tasks ws_en_001 \
+  --agent decomposer_sft_2_0_0 --tasks ws_en_001 \
   --concurrency 1 -n 1
 PYTHONPATH=src:. python -m evals.widesearch.run PATH_TO_RUN
 ```
