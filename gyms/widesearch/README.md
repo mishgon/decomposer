@@ -9,24 +9,24 @@ bash gyms/widesearch/setup.sh
 This applies the tracked evaluator fix for tables with no matching rows.
 The setup is safe to repeat and fails if the checkout cannot accept the patch.
 
-This experiment uses WideSearch questions and gold tables with the same OCC-4B
-non-thinking researcher as BrowseComp. It reuses the WideSeek agentic-rag prompt,
-search/open/find/finish tools, and 32-call limit. Workers have no time budget;
-the episode timeout still applies. Single agents and workers use the same harness.
+Single agents and Decomposer workers use OCC-4B non-thinking with live web
+search through Keenable. The tools preserve the older WideSeek interface:
+`search(query, topk=3)` returns passages and URLs; `access(url, access_token=5000)`
+returns page text, with the character limit specified by `access_token`.
+No model summarizes the fetched page.
 
-Load `LLM_PROXY_MASTER_KEY` and `AGENTIC_RAG_API_KEY`. The default Search API is
-`https://lmrouter.2a2i.org/rag` (`source=wikipedia`), overridable with
-`AGENTIC_RAG_URL` or `--retrieval-url`. This is a corpus-backed experiment,
-not the upstream live-web benchmark. Keenable is not used.
+Workers use the shared `AGENT_SYSTEM_PROMPT` and ordinary ReAct, without `finish`
+or the 32-call research protocol. Each delegated run has 180 seconds of work and
+180 seconds to finish. Single agents have no delegated-run time budget. The
+runner's episode timeout and technical graph recursion guards still apply.
 
-The shared research protocol counts context tokens with the public
-`Qwen/Qwen3.5-4B` tokenizer (no model weights are loaded). Install this gym's
-requirements and cache the tokenizer before running offline:
-
-```bash
-uv pip install -r gyms/widesearch/requirements.txt
-python -c 'from transformers import AutoTokenizer; AutoTokenizer.from_pretrained("Qwen/Qwen3.5-4B")'
-```
+Load `LLM_PROXY_MASTER_KEY` and `KEENABLE_API_KEY` or numbered keys
+`KEENABLE_API_KEY_1`, `_2`, etc. All distinct keys participate in rotation.
+The default backend is `https://api.keenable.ai/v1`, configurable through
+`KEENABLE_API_URL` or `--retrieval-url`. Search uses Keenable's `pro` mode.
+API failures return tool feedback; raw requests and responses are saved in
+`web_calls.jsonl` without API keys. Retrieval credentials for BrowseComp are
+not required by WideSearch.
 
 Use `--agent researcher_occ_non_thinking` for the OCC single-agent baseline.
 For SFT 2.0.0, prepare the model server as described in
