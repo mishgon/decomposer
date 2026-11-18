@@ -176,7 +176,7 @@ def test_paused_scoring_preserves_later_cached_scores(monkeypatch, tmp_path, ups
 
 
 def test_widesearch_uses_web_without_changing_browsecomp():
-    assert agents.WORKER_BUDGET_SECONDS is agents.WORKER_GRACE_SECONDS is None
+    assert agents.WORKER_BUDGET_SECONDS == agents.WORKER_GRACE_SECONDS == 180
     assert browsecomp_agents.WORKER_BUDGET_SECONDS is None
     assert run.preflight is not run.browsecomp.preflight
     assert run.parser().get_default("retrieval_url") == run.BACKEND
