@@ -47,6 +47,7 @@ def test_retrieval_contract(monkeypatch):
         calls.append(request)
         return httpx.Response(200, json={"status": "ok"})
     original = httpx.AsyncClient
+    monkeypatch.setenv("BROWSECOMP_CONTEXT_TOKENIZER", "test-tokenizer")
     monkeypatch.setenv("AGENTIC_RAG_API_KEY", "test-key")
     monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: original(
         transport=httpx.MockTransport(respond), **kwargs))
@@ -160,6 +161,7 @@ def test_compiled_researcher_search_open_finish_and_fresh_thread(monkeypatch, tm
         {"url": "https://page", "page_id": 1, "title": "Page", "snippet": "Evidence"}]},
         {"content": "A"}])
     monkeypatch.setattr(agents.agentic_rag, "_post", request)
+    monkeypatch.setenv("BROWSECOMP_CONTEXT_TOKENIZER", "test-tokenizer")
     monkeypatch.setattr(agents.agentic_rag, "prompt_tokens", lambda *args: 1)
     graph = agents.researcher()
     state = asyncio.run(graph.ainvoke({"messages": [{"role": "user", "content": "Q"}]}, context={"directory": str(tmp_path)}))
@@ -225,6 +227,7 @@ def researcher():
                                  "graphs": {"researcher": str(fixture) + ":researcher"}}))
     monkeypatch.setenv("PYTHONPATH", f"{run.REPO_ROOT / 'src'}:{run.REPO_ROOT}")
     monkeypatch.setenv("AGENTIC_RAG_URL", f"http://127.0.0.1:{service.server_port}")
+    monkeypatch.setenv("BROWSECOMP_CONTEXT_TOKENIZER", "test-tokenizer")
     monkeypatch.setenv("AGENTIC_RAG_API_KEY", "test-key")
     monkeypatch.setenv("BROWSECOMP_MODEL_LOG", str(tmp_path / "model_calls.jsonl"))
     with socket.socket() as listener:

@@ -229,12 +229,12 @@ LAST_TURN_REQUEST = "This is your last model call. Call finish exactly once usin
 
 
 @lru_cache
-def context_tokenizer():
+def context_tokenizer(model="Qwen/Qwen3.5-4B"):
     from transformers import AutoTokenizer
-    return AutoTokenizer.from_pretrained("Qwen/Qwen3.5-4B")
+    return AutoTokenizer.from_pretrained(model)
 
 
-def prompt_tokens(messages, tools):
+def prompt_tokens(messages, tools, tokenizer_model="Qwen/Qwen3.5-4B"):
     wire = convert_to_openai_messages([SystemMessage(SYSTEM_PROMPT), *model_messages(messages)])
     for message in wire:
         for call in message.get("tool_calls", []):
@@ -244,7 +244,7 @@ def prompt_tokens(messages, tools):
                     call["function"]["arguments"] = json.loads(arguments)
                 except json.JSONDecodeError:
                     call["function"]["arguments"] = {"invalid_arguments": arguments}
-    return len(context_tokenizer().apply_chat_template(
+    return len(context_tokenizer(tokenizer_model).apply_chat_template(
         wire, tools=[convert_to_openai_tool(tool) for tool in tools],
         tokenize=True, add_generation_prompt=True, enable_thinking=False))
 
@@ -262,6 +262,12 @@ class SearchState(RunBudgetState):
 class ResearchProtocol(RunBudgetMiddleware):
     """Execute the original tool protocol with model-turn and wall-clock limits."""
     state_schema = SearchState
+    context_limit = 65536
+    output_limit = 65536
+    max_tokens = 4096
+
+    def count_prompt_tokens(self, messages):
+        return prompt_tokens(messages, TOOL_SCHEMAS)
 
     def __init__(self, tool_middleware=(), *, max_turns: int | None = MAX_TURNS):
         self.max_turns = max_turns
@@ -295,8 +301,8 @@ class ResearchProtocol(RunBudgetMiddleware):
         if self.max_turns is not None and state["completed_turns"] == self.max_turns - 1:
             update = {"shutdown_requested": True, "messages": [HumanMessage(LAST_TURN_REQUEST)]}
         messages = [*state["messages"], *(update or {}).get("messages", [])]
-        status = ("output_limit" if state["output_tokens"] >= 65536 else
-                  "context_limit" if 65536 - prompt_tokens(messages, TOOL_SCHEMAS) - 512 < 4096 else None)
+        status = ("output_limit" if state["output_tokens"] >= self.output_limit else
+                  "context_limit" if self.context_limit - self.count_prompt_tokens(messages) - 512 < self.max_tokens else None)
         if status:
             return {"end_status": status, "messages": [report_message()], "jump_to": "end"}
         return update
@@ -307,7 +313,7 @@ class ResearchProtocol(RunBudgetMiddleware):
 
     def _prepare_model_request(self, request):
         return request.override(messages=model_messages(request.messages), tools=TOOL_SCHEMAS,
-                                model_settings={**request.model_settings, "max_tokens": 4096})
+                                model_settings={**request.model_settings, "max_tokens": self.max_tokens})
 
     def after_model(self, state, runtime):
         raise NotImplementedError("ResearchProtocol requires async execution (ainvoke/astream).")

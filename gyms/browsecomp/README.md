@@ -32,8 +32,9 @@ The default endpoint is `https://lmrouter.2a2i.org/rag`. Override it with
 `AGENTIC_RAG_URL` or `--retrieval-url` for a compatible Search API.
 Preflight checks the authenticated health endpoint with a 30-second deadline.
 
-The shared research protocol counts context tokens with the public
-`Qwen/Qwen3.5-4B` tokenizer (no model weights are loaded). Install this gym's
+Set `BROWSECOMP_CONTEXT_TOKENIZER` to the night26-pure100 tokenizer directory.
+Both OCC-4B researcher roles allow 16,384 output tokens per call, a context of
+131,072 tokens and 131,072 cumulative output tokens. Install this gym's
 requirements and cache the tokenizer before running offline:
 
 ```bash
@@ -76,7 +77,7 @@ appended by the harness. Decomposer receives the WideSeek depth SFT instruction 
 `\boxed{}`. The judge receives the last complete box. For an unboxed final
 response it scores the visible answer text.
 
-Every nonempty answer goes to the OCC search judge (Qwen3.8-27B-FP8,
+Every nonempty answer goes to the OCC search judge (Qwen3.8-Flash-Next-NVFP4,
 non-thinking, temperature 0, 32 output tokens, constrained to YES or NO).
 An empty answer scores zero. Judge errors remain unscored.
 

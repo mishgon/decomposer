@@ -28,7 +28,7 @@ JUDGE_PROMPT = (
     "Question: {question}\nReferences: {references}\nProposed answer: {answer}"
 )
 
-JUDGE_MODEL = "Qwen/Qwen3.8-27B-FP8"
+JUDGE_MODEL = "Qwen/Qwen3.8-Flash-Next-NVFP4"
 
 
 def create_judge():
