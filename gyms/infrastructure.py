@@ -25,6 +25,8 @@ def failures(directory):
                 row = json.loads(line)
             except ValueError:  # A concurrent writer may not have finished its last line.
                 continue
+            if filename == "web_calls.jsonl" and row.get("handled") is True:
+                continue
             if row.get("error") and (kind := classify(row["error"])):
                 errors.append({"kind": kind, "source": filename, "error": row["error"]})
     path = directory / "trace.json"

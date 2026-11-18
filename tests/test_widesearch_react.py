@@ -55,3 +55,5 @@ def test_api_error_returns_feedback_from_new_tools(monkeypatch, tmp_path):
     monkeypatch.setattr(tools, "request", AsyncMock(side_effect=httpx.ReadTimeout("slow")))
     monkeypatch.setenv("BROWSECOMP_MODEL_LOG", str(tmp_path / "model_calls.jsonl"))
     assert "ERROR: ReadTimeout" in asyncio.run(web_tools.search.ainvoke({"query": "q"}))
+    from gyms.infrastructure import failures
+    assert failures(tmp_path) == []
