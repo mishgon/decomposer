@@ -58,7 +58,7 @@ def final_answer(trace, *, browsecomp=True):
     return ""
 
 
-async def episode(args, *, server_config=None, final_format=None, evaluator=evaluate):
+async def episode(args, *, server_config=None, final_format=None, evaluator=evaluate, recursion_limit=410):
     """Runs in its own process so server addresses and log paths cannot collide."""
     model_id, harness = AGENTS[args.agent]
     if final_format is None:
@@ -80,7 +80,7 @@ async def episode(args, *, server_config=None, final_format=None, evaluator=eval
             state, error = await invoke_and_capture(
                 os.environ["BROWSECOMP_AGENT_URL"], args.agent,
                 {"messages": [{"role": "user", "content": task["question"] + final_format}]},
-                timeout=args.timeout, config={"recursion_limit": 410},
+                timeout=args.timeout, config={"recursion_limit": recursion_limit},
                 context={"directory": str(root), "search_source": args.retrieval_source},
             )
     except Exception as exc:
@@ -117,7 +117,7 @@ async def preflight(url):
         await agentic_rag.health()
 
 
-async def main(args, *, episode_module="gyms.browsecomp.run", preflight_check=None):
+async def main(args, *, episode_module="gyms.browsecomp.run", preflight_check=None, harness_settings=None):
     if args.concurrency < 1 or args.repetitions < 1 or args.timeout <= 0:
         raise ValueError("Concurrency, repetitions and timeout must be positive")
     tasks = [json.loads(line) for line in args.data.read_text().splitlines() if line.strip()]
@@ -138,6 +138,7 @@ async def main(args, *, episode_module="gyms.browsecomp.run", preflight_check=No
                   "worker_model": RESEARCHER_MODEL if AGENTS[args.agent][1] == "decomposer" else None,
                   "worker_budget_seconds": WORKER_BUDGET_SECONDS if AGENTS[args.agent][1] == "decomposer" else None,
                   "worker_grace_seconds": WORKER_GRACE_SECONDS if AGENTS[args.agent][1] == "decomposer" else None}
+    provenance.update(harness_settings or {})
     await (preflight_check or preflight)(args.retrieval_url)
     if args.resume:
         root = args.resume.resolve()

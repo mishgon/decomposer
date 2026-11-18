@@ -24,26 +24,26 @@ def test_prepare_exports_only_english_questions(tmp_path):
     assert "secret" not in output.read_text()
 
 
-def test_researchers_share_browsecomp_prompt_tools_and_registry_models(monkeypatch):
+def test_researchers_share_web_prompt_tools_and_registry_models(monkeypatch):
     calls = []
-    monkeypatch.setattr(browsecomp_agents, "create_model", lambda model: model)
-    monkeypatch.setattr(browsecomp_agents, "create_agent", lambda model, **kwargs: calls.append((model, kwargs)))
+    monkeypatch.setattr(agents, "create_model", lambda model: model)
+    monkeypatch.setattr(agents, "create_agent", lambda model, **kwargs: calls.append((model, kwargs)))
     agents.researcher_4b_thinking()
     agents.researcher_27b_thinking()
     agents.researcher()
     assert calls[0][0] == "vllm/qwen_3_5_4b_thinking"
     assert calls[1][0] == "lmrouter/qwen_3_8_27b_medium_thinking"
     for _, kwargs in calls:
-        assert kwargs["tools"] is browsecomp_agents.agentic_rag.TOOLS
-        assert kwargs["system_prompt"] == browsecomp_agents.agentic_rag.SYSTEM_PROMPT
+        assert [t.name for t in kwargs["tools"]] == ["search", "access"]
+        assert kwargs["system_prompt"] == agents.AGENT_SYSTEM_PROMPT
     assert calls[0][1]["system_prompt"] == calls[1][1]["system_prompt"] == calls[2][1]["system_prompt"]
     assert calls[2][0] == "lmrouter/occ_4b_non_thinking"
-    assert agents.decomposer_sft_1_2_0 is browsecomp_agents.decomposer_sft_1_2_0
-    assert agents.decomposer_sft_1_4_0 is browsecomp_agents.decomposer_sft_1_4_0
+    assert agents.decomposer_sft_1_2_0 is not browsecomp_agents.decomposer_sft_1_2_0
+    assert agents.decomposer_sft_1_4_0 is not browsecomp_agents.decomposer_sft_1_4_0
     assert "decomposer_sft_1_4_0" in run.AGENTS
-    assert agents.decomposer_sft_1_5_0 is browsecomp_agents.decomposer_sft_1_5_0
+    assert agents.decomposer_sft_1_5_0 is not browsecomp_agents.decomposer_sft_1_5_0
     assert "decomposer_sft_1_5_0" in run.AGENTS
-    assert agents.decomposer_sft_2_0_0 is browsecomp_agents.decomposer_sft_2_0_0
+    assert agents.decomposer_sft_2_0_0 is not browsecomp_agents.decomposer_sft_2_0_0
     assert "decomposer_sft_2_0_0" in run.AGENTS
     graphs = json.loads(run.Path(agents.__file__).with_name("langgraph.json").read_text())["graphs"]
     assert graphs["decomposer_sft_2_0_0"] == "./agents.py:decomposer_sft_2_0_0"
@@ -175,13 +175,10 @@ def test_paused_scoring_preserves_later_cached_scores(monkeypatch, tmp_path, ups
     assert summary['status'] == 'needs_attention'
 
 
-def test_widesearch_shares_budget_free_browsecomp_harness():
-    from gyms.widesearch import agents
-    from gyms.browsecomp import agents as browsecomp
-    assert agents.researcher is browsecomp.researcher
-    assert agents.researcher_4b_thinking is browsecomp.researcher_4b_thinking
-    assert agents.decomposer_sft_1_4_0 is browsecomp.decomposer_sft_1_4_0
-    assert run.preflight is run.browsecomp.preflight
+def test_widesearch_uses_web_without_changing_browsecomp():
+    assert agents.WORKER_BUDGET_SECONDS == agents.WORKER_GRACE_SECONDS == 180
+    assert browsecomp_agents.WORKER_BUDGET_SECONDS is None
+    assert run.preflight is not run.browsecomp.preflight
     assert run.parser().get_default("retrieval_url") == run.BACKEND
 
 
@@ -230,5 +227,5 @@ def test_watch_scores_new_episodes_reuses_results_and_bounds_retries(monkeypatch
     assert summary['status'] == ('needs_attention' if failure in ['permanent', 'credentials'] else 'completed')
 
 
-def test_widesearch_keeps_wikipedia_corpus():
-    assert run.parser().parse_args([]).retrieval_source == "wikipedia"
+def test_widesearch_uses_web_source():
+    assert run.parser().parse_args([]).retrieval_source == "web"
