@@ -6,7 +6,7 @@ from pathlib import Path
 from gyms.browsecomp import run as browsecomp
 from gyms.widesearch.dataset import TASKS
 from gyms.widesearch import tools
-from gyms.widesearch.agents import CONTEXT_LIMIT, MAX_TOKENS, MAX_TURNS, OUTPUT_LIMIT, WORKER_BUDGET_SECONDS, WORKER_GRACE_SECONDS
+from gyms.widesearch.agents import WORKER_BUDGET_SECONDS, WORKER_GRACE_SECONDS
 
 AGENTS = ["researcher_occ_non_thinking", "decomposer", "researcher_4b_thinking", "researcher_27b_thinking",
           "decomposer_4b_non_thinking", "decomposer_sft_1_1_0", "decomposer_sft_1_2_0", "decomposer_sft_1_4_0", "decomposer_sft_1_5_0", "decomposer_sft_2_0_0"]
@@ -34,8 +34,7 @@ async def main(args):
                                  recursion_limit=10000 if browsecomp.AGENTS[args.agent][1] == "react" else 410)
     else:
         return await browsecomp.main(args, episode_module="gyms.widesearch.run", preflight_check=preflight,
-            harness_settings={"source": "web", "researcher_max_turns": MAX_TURNS, "max_tokens": MAX_TOKENS,
-                "context_limit": CONTEXT_LIMIT, "output_limit": OUTPUT_LIMIT,
+            harness_settings={"source": "web", "researcher_max_turns": None,
                 "researcher_tools": ["search", "access"],
                 "worker_budget_seconds": WORKER_BUDGET_SECONDS if browsecomp.AGENTS[args.agent][1] == "decomposer" else None,
                 "worker_grace_seconds": WORKER_GRACE_SECONDS if browsecomp.AGENTS[args.agent][1] == "decomposer" else None})

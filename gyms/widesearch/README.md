@@ -15,12 +15,12 @@ search through Keenable. The tools preserve the older WideSeek interface:
 returns page text, with the character limit specified by `access_token`.
 No model summarizes the fetched page.
 
-Single agents and workers use ordinary ReAct with 64 model calls per run.
-The final call requests the answer with tools disabled. There is no per-run
-time budget. Set `WIDESEARCH_CONTEXT_TOKENIZER` to the night26-pure100
-tokenizer directory. Each call allows 16,384 output tokens. The context limit
-and cumulative output limit are 131,072 tokens each. OCC-4B requests use
-lmrouter session affinity per conversation.
+Workers use the shared `AGENT_SYSTEM_PROMPT` and ordinary ReAct, without `finish`
+or the 32-call research protocol. Each delegated run has 180 seconds of work and
+180 seconds to finish. Single agents have no delegated-run time budget. The
+runner's episode timeout and technical graph recursion guards still apply.
+OCC-4B requests use lmrouter session affinity per conversation. WideSearch
+leaves the per-call output token limit unset.
 
 Load `LLM_PROXY_MASTER_KEY` and `KEENABLE_API_KEY` or numbered keys
 `KEENABLE_API_KEY_1`, `_2`, etc. All distinct keys participate in rotation.
