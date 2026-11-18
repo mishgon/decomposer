@@ -49,6 +49,15 @@ class WebResearchLimits(AgentMiddleware):
             return {"messages": [AIMessage(content="")], "jump_to": "end"}
         return {"messages": notice} if final else None
 
+    @hook_config(can_jump_to=["end"])
+    async def aafter_model(self, state, runtime):
+        messages = state["messages"]
+        last = messages[-1]
+        if last.tool_calls or last.invalid_tool_calls:
+            replies = sum(isinstance(m, AIMessage) for m in messages[state["run_start"]:])
+            if replies >= MAX_TURNS:
+                return {"messages": [AIMessage(content="")], "jump_to": "end"}
+
     async def awrap_model_call(self, request, handler):
         replies = sum(isinstance(m, AIMessage) for m in request.state["messages"][request.state["run_start"]:])
         return await handler(request.override(

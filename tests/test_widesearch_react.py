@@ -1,6 +1,8 @@
 import asyncio
 from unittest.mock import AsyncMock
 
+import pytest
+
 from gyms.widesearch import agents, tools
 
 
@@ -30,7 +32,8 @@ def test_worker_uses_web_limits_without_time_budget(monkeypatch):
     assert manager["agent_types"][0]["agent_type_id"] == "occ_4b_non_thinking"
 
 
-def test_react_reserves_call_64_for_the_final_answer(monkeypatch, tmp_path):
+@pytest.mark.parametrize("last_tool", [None, "search", "access"])
+def test_react_reserves_call_64_for_the_final_answer(monkeypatch, tmp_path, last_tool):
     from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
     from langchain_core.messages import AIMessage
     class Model(FakeMessagesListChatModel):
@@ -39,17 +42,21 @@ def test_react_reserves_call_64_for_the_final_answer(monkeypatch, tmp_path):
             return self
     monkeypatch.setenv("WIDESEARCH_CONTEXT_TOKENIZER", "test")
     monkeypatch.setattr(agents, "prompt_tokens", lambda *args, **kwargs: 100)
+    final = AIMessage(content="Done")
+    if last_tool:
+        args = {"query": "q"} if last_tool == "search" else {"url": "https://example.org", "access_token": 5}
+        final = AIMessage(content="partial", tool_calls=[{"name": last_tool, "args": args, "id": "last"}])
     policy = Model(responses=[AIMessage(content="", tool_calls=[{
-        "name": "search", "args": {"query": "q"}, "id": str(i)}]) for i in range(63)] + [AIMessage(content="Done")])
+        "name": "search", "args": {"query": "q"}, "id": str(i)}]) for i in range(63)] + [final])
     monkeypatch.setattr(agents, "create_model", lambda _: policy)
     monkeypatch.setattr(tools, "request", AsyncMock(return_value={"results": []}))
     monkeypatch.setenv("BROWSECOMP_MODEL_LOG", str(tmp_path / "model_calls.jsonl"))
     state = asyncio.run(agents.researcher().ainvoke({"messages": [{"role": "user", "content": "Research"}]},
         config={"recursion_limit": 300}, context={"directory": str(tmp_path)}))
-    assert state["messages"][-1].content == "Done"
+    assert state["messages"][-1].content == ("" if last_tool else "Done")
     assert tools.request.await_count == 63
-    assert len([m for m in state["messages"] if isinstance(m, AIMessage)]) == 64
-    assert "last model call" in state["messages"][-2].content
+    assert len([m for m in state["messages"] if isinstance(m, AIMessage)]) == 64 + bool(last_tool)
+    assert "last model call" in state["messages"][-3 if last_tool else -2].content
 
 
 def test_api_error_returns_feedback_from_new_tools(monkeypatch, tmp_path):
