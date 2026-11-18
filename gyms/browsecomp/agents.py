@@ -17,6 +17,16 @@ WORKER_GRACE_SECONDS = None
 JUDGE_MODEL = "lmrouter/qwen_3_8_flash_next_non_thinking"
 
 
+class BrowseCompResearchProtocol(agentic_rag.ResearchProtocol):
+    context_limit = 131072
+    output_limit = 131072
+    max_tokens = 16384
+
+    def count_prompt_tokens(self, messages):
+        return agentic_rag.prompt_tokens(messages, agentic_rag.TOOL_SCHEMAS,
+                                         os.environ["BROWSECOMP_CONTEXT_TOKENIZER"])
+
+
 @wrap_model_call
 async def session_affinity(request, handler):
     if getattr(request.model, "openai_api_base", None) == "https://lmrouter.2a2i.org/v1":
@@ -32,7 +42,7 @@ def _researcher(model_id):
         create_model(model_id), tools=agentic_rag.TOOLS,
         context_schema=Context,
         system_prompt=agentic_rag.SYSTEM_PROMPT,
-        middleware=[agentic_rag.ResearchProtocol(max_turns=RESEARCHER_MAX_TURNS), session_affinity, log_model_call],
+        middleware=[BrowseCompResearchProtocol(max_turns=RESEARCHER_MAX_TURNS), session_affinity, log_model_call],
     )
 
 
