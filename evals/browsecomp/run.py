@@ -5,7 +5,7 @@ import json
 from math import comb
 from uuid import uuid4
 
-from gyms.browsecomp.run import REPO_ROOT, main as run_episodes, parser, save
+from gyms.browsecomp.run import REPO_ROOT, final_answer, main as run_episodes, parser, save
 from gyms.browsecomp.evaluate import evaluate
 from gyms.infrastructure import classify
 
@@ -42,11 +42,7 @@ async def main(args):
             if judge.exists():
                 judge.rename(directory / f"judge-{uuid4().hex[:8]}.json")
             trace = json.loads((directory / "trace.json").read_text())
-            last = trace["messages"][-1] if trace["messages"] else {}
-            last = last.get("data", last)
-            output = last.get("content", "") if last.get("type") == "ai" and not last.get("tool_calls") else ""
-            if not isinstance(output, str):
-                output = "\n".join(block.get("text", "") for block in output if isinstance(block, dict))
+            output = final_answer(trace)
             try:
                 entry["evaluation"] = await asyncio.wait_for(evaluate(json.loads((directory / "task.json").read_text()), output, directory), 180)
             except Exception as error:

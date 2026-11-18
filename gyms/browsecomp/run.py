@@ -19,7 +19,7 @@ from gyms.infrastructure import failures, classify
 from decomposer.visualization import write_trace_html
 from gyms.browsecomp import REPO_ROOT
 from gyms.browsecomp.agents import AGENTS, RESEARCHER_MODEL, WORKER_BUDGET_SECONDS, WORKER_GRACE_SECONDS
-from gyms.browsecomp.evaluate import FINAL_FORMAT, evaluate
+from gyms.browsecomp.evaluate import evaluate
 from gyms.wideseek import agentic_rag
 
 
@@ -33,7 +33,23 @@ def now():
     return datetime.now(timezone.utc).isoformat()
 
 
-async def episode(args, *, server_config=None, final_format=FINAL_FORMAT, evaluator=evaluate):
+def final_answer(trace, *, use_finish_answer=True):
+    last = trace["messages"][-1] if trace["messages"] else {}
+    last = last.get("data", last)
+    output = last.get("content", "") if last.get("type") == "ai" and not last.get("tool_calls") else ""
+    if not isinstance(output, str):
+        output = "\n".join(block.get("text", "") for block in output if isinstance(block, dict))
+    if use_finish_answer and output and last.get("additional_kwargs", {}).get("decomposer_report"):
+        # A nonempty report follows an accepted finish. Read its structured
+        # argument so citations appended to the report do not enter the judge.
+        for message in reversed(trace["messages"][:-1]):
+            for call in message.get("data", message).get("tool_calls", []):
+                if call["name"] == "finish":
+                    return call["args"]["answer"]
+    return output
+
+
+async def episode(args, *, server_config=None, final_format="", evaluator=evaluate):
     """Runs in its own process so server addresses and log paths cannot collide."""
     model_id, harness = AGENTS[args.agent]
     root = args.output_dir.resolve()
@@ -72,11 +88,7 @@ async def episode(args, *, server_config=None, final_format=FINAL_FORMAT, evalua
     if harness == "react":
         usage["react"] = usage.pop("decomposer")
     save(root / "usage.json", usage)
-    last = trace["messages"][-1] if trace["messages"] else {}
-    last = last.get("data", last)
-    output = last.get("content", "") if last.get("type") == "ai" and not last.get("tool_calls") else ""
-    if not isinstance(output, str):
-        output = "\n".join(block.get("text", "") for block in output if isinstance(block, dict))
+    output = final_answer(trace, use_finish_answer=evaluator is evaluate)
     try:
         result["evaluation"] = await asyncio.wait_for(evaluator(task, output, root), 180)
     except Exception as exc:
