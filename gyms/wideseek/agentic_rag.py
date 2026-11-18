@@ -263,7 +263,8 @@ class ResearchProtocol(RunBudgetMiddleware):
     """Execute the original tool protocol with model-turn and wall-clock limits."""
     state_schema = SearchState
 
-    def __init__(self, tool_middleware=()):
+    def __init__(self, tool_middleware=(), *, max_turns: int | None = MAX_TURNS):
+        self.max_turns = max_turns
         self.tool_middleware = tuple(middleware for middleware in tool_middleware
                                     if (type(middleware).awrap_tool_call is not AgentMiddleware.awrap_tool_call
                                         or type(middleware).wrap_tool_call is not AgentMiddleware.wrap_tool_call))
@@ -286,12 +287,12 @@ class ResearchProtocol(RunBudgetMiddleware):
 
     @hook_config(can_jump_to=["end"])
     def before_model(self, state, runtime):
-        if state["completed_turns"] >= MAX_TURNS:
+        if self.max_turns is not None and state["completed_turns"] >= self.max_turns:
             return {"end_status": "turn_limit", "messages": [report_message()], "jump_to": "end"}
         update = super().before_model(state, runtime)
         if update:
             update["messages"] = [HumanMessage(FINISH_REQUEST)]
-        if state["completed_turns"] == MAX_TURNS - 1:
+        if self.max_turns is not None and state["completed_turns"] == self.max_turns - 1:
             update = {"shutdown_requested": True, "messages": [HumanMessage(LAST_TURN_REQUEST)]}
         messages = [*state["messages"], *(update or {}).get("messages", [])]
         status = ("output_limit" if state["output_tokens"] >= 65536 else
