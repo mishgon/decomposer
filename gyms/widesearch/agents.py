@@ -1,18 +1,61 @@
+import asyncio
 import os
+from typing import NotRequired
 
 from langchain.agents import create_agent
 from decomposer.core import create_decomposer_agent
 from decomposer.models import create_model
 from decomposer.prompts import AGENT_SYSTEM_PROMPT
-from decomposer.run_budget import RunBudgetMiddleware
+from langchain.agents.middleware import AgentMiddleware, AgentState, hook_config
+from langchain_core.messages import AIMessage, HumanMessage
+from gyms.browsecomp.agents import session_affinity
+from gyms.wideseek.agentic_rag import prompt_tokens
 from gyms.widesearch.web_tools import TOOLS
 from gyms.wideseek.runtime import Context
 from gyms.browsecomp.model_logging import log_model_call
 
 RESEARCHER_MODEL = "lmrouter/occ_4b_non_thinking"
 DECOMPOSER_MODEL = "lmrouter/qwen_3_8_flash_next_non_thinking"
-WORKER_BUDGET_SECONDS = 180
-WORKER_GRACE_SECONDS = 180
+WORKER_BUDGET_SECONDS = None
+WORKER_GRACE_SECONDS = None
+MAX_TURNS = 64
+MAX_TOKENS = 16384
+CONTEXT_LIMIT = 131072
+OUTPUT_LIMIT = 131072
+
+
+class ResearchState(AgentState):
+    run_start: NotRequired[int]
+
+
+class WebResearchLimits(AgentMiddleware):
+    state_schema = ResearchState
+
+    def before_agent(self, state, runtime):
+        return {"run_start": len(state["messages"])}
+
+    @hook_config(can_jump_to=["end"])
+    async def abefore_model(self, state, runtime):
+        messages = state["messages"]
+        replies = [m for m in messages[state["run_start"]:] if isinstance(m, AIMessage)]
+        if (len(replies) >= MAX_TURNS or
+                sum((m.usage_metadata or {}).get("output_tokens", 0) for m in replies) >= OUTPUT_LIMIT):
+            return {"messages": [AIMessage(content="")], "jump_to": "end"}
+        final = len(replies) == MAX_TURNS - 1
+        notice = [HumanMessage("This is your last model call. Return your final answer now.")] if final else []
+        tokens = await asyncio.to_thread(prompt_tokens, [*messages, *notice], [] if final else TOOLS,
+                                         os.environ["WIDESEARCH_CONTEXT_TOKENIZER"], system_prompt=AGENT_SYSTEM_PROMPT)
+        if CONTEXT_LIMIT - tokens - 512 < MAX_TOKENS:
+            return {"messages": [AIMessage(content="")], "jump_to": "end"}
+        return {"messages": notice} if final else None
+
+    async def awrap_model_call(self, request, handler):
+        replies = sum(isinstance(m, AIMessage) for m in request.state["messages"][request.state["run_start"]:])
+        return await handler(request.override(
+            tools=[] if replies == MAX_TURNS - 1 else request.tools,
+            model_settings={**request.model_settings, "max_tokens": MAX_TOKENS},
+        ))
+
 
 
 def _researcher(model_id):
@@ -20,7 +63,7 @@ def _researcher(model_id):
         create_model(model_id), tools=TOOLS,
         context_schema=Context,
         system_prompt=AGENT_SYSTEM_PROMPT,
-        middleware=[RunBudgetMiddleware(), log_model_call],
+        middleware=[WebResearchLimits(), session_affinity, log_model_call],
     )
 
 

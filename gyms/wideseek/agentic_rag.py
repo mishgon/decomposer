@@ -234,8 +234,8 @@ def context_tokenizer(model="Qwen/Qwen3.5-4B"):
     return AutoTokenizer.from_pretrained(model)
 
 
-def prompt_tokens(messages, tools, tokenizer_model="Qwen/Qwen3.5-4B"):
-    wire = convert_to_openai_messages([SystemMessage(SYSTEM_PROMPT), *model_messages(messages)])
+def prompt_tokens(messages, tools, tokenizer_model="Qwen/Qwen3.5-4B", *, system_prompt=SYSTEM_PROMPT):
+    wire = convert_to_openai_messages([SystemMessage(system_prompt), *model_messages(messages)])
     for message in wire:
         for call in message.get("tool_calls", []):
             arguments = call["function"]["arguments"]
@@ -245,7 +245,7 @@ def prompt_tokens(messages, tools, tokenizer_model="Qwen/Qwen3.5-4B"):
                 except json.JSONDecodeError:
                     call["function"]["arguments"] = {"invalid_arguments": arguments}
     return len(context_tokenizer(tokenizer_model).apply_chat_template(
-        wire, tools=[convert_to_openai_tool(tool) for tool in tools],
+        wire, tools=[convert_to_openai_tool(tool) for tool in tools] or None,
         tokenize=True, add_generation_prompt=True, enable_thinking=False))
 
 
