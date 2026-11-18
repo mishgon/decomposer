@@ -183,7 +183,11 @@ def with_errors(implementation):
             async with asyncio.timeout(TOOL_TIMEOUT):
                 return await implementation(**kwargs)
         except (httpx.HTTPError, OpenAIError, RuntimeError, TimeoutError, ValueError) as error:
-            await record({"tool": implementation.__name__, "request": kwargs, "error": repr(error)})
+            # Page and transport failures are returned to the agent as tool feedback.
+            # Only losing every configured key makes the web tools unusable.
+            exhausted = bool(DISABLED_KEYS) and all(key in DISABLED_KEYS for _, key in api_keys())
+            await record({"tool": implementation.__name__, "request": kwargs, "error": repr(error),
+                          "handled": implementation is request and not exhausted})
             return f"ERROR: {type(error).__name__}: {error}"
     return invoke
 
