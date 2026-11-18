@@ -9,8 +9,9 @@ from gyms.browsecomp.model_logging import log_model_call
 
 RESEARCHER_MODEL = "lmrouter/occ_4b_non_thinking"
 DECOMPOSER_MODEL = "lmrouter/qwen_3_8_flash_next_non_thinking"
-WORKER_BUDGET_SECONDS = None
-WORKER_GRACE_SECONDS = None
+RESEARCHER_MAX_TURNS = None
+WORKER_BUDGET_SECONDS = 180
+WORKER_GRACE_SECONDS = 180
 JUDGE_MODEL = "lmrouter/qwen_3_8_flash_next_non_thinking"
 
 
@@ -19,7 +20,7 @@ def _researcher(model_id):
         create_model(model_id), tools=agentic_rag.TOOLS,
         context_schema=Context,
         system_prompt=agentic_rag.SYSTEM_PROMPT,
-        middleware=[agentic_rag.ResearchProtocol(), log_model_call],
+        middleware=[agentic_rag.ResearchProtocol(max_turns=RESEARCHER_MAX_TURNS), log_model_call],
     )
 
 

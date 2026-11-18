@@ -18,7 +18,7 @@ from gyms.usage import build_usage_summary
 from gyms.infrastructure import failures, classify
 from decomposer.visualization import write_trace_html
 from gyms.browsecomp import REPO_ROOT
-from gyms.browsecomp.agents import AGENTS, RESEARCHER_MODEL, WORKER_BUDGET_SECONDS, WORKER_GRACE_SECONDS
+from gyms.browsecomp.agents import AGENTS, RESEARCHER_MAX_TURNS, RESEARCHER_MODEL, WORKER_BUDGET_SECONDS, WORKER_GRACE_SECONDS
 from external.wideseek_reward.qa_prompt import BOXED_FORMAT_EN
 from external.wideseek_reward.table_reward import extract_final_answer
 from gyms.browsecomp.evaluate import evaluate
@@ -134,7 +134,7 @@ async def main(args, *, episode_module="gyms.browsecomp.run", preflight_check=No
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, text=True).strip()
     provenance = {"revision": revision, "data_sha256": hashlib.sha256(args.data.read_bytes()).hexdigest(),
                   "backend": args.retrieval_url, "source": args.retrieval_source,
-                  "researcher_max_turns": agentic_rag.MAX_TURNS, "model": AGENTS[args.agent][0],
+                  "researcher_max_turns": RESEARCHER_MAX_TURNS, "model": AGENTS[args.agent][0],
                   "worker_model": RESEARCHER_MODEL if AGENTS[args.agent][1] == "decomposer" else None,
                   "worker_budget_seconds": WORKER_BUDGET_SECONDS if AGENTS[args.agent][1] == "decomposer" else None,
                   "worker_grace_seconds": WORKER_GRACE_SECONDS if AGENTS[args.agent][1] == "decomposer" else None}
