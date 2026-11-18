@@ -69,9 +69,11 @@ marked `interrupted`; stop the old runner first.
 
 ## Scoring Changes
 
-Each agent receives the question verbatim. The single agent submits its answer
+The single agent receives the question verbatim and submits its answer
 through `finish`. The judge receives the answer text without the source list
-appended by the harness. Decomposer submits its final assistant message.
+appended by the harness. Decomposer receives the WideSeek depth SFT instruction to wrap its final answer in
+`\boxed{}`. The judge receives the last complete box. For an unboxed final
+response it scores the visible answer text.
 
 Every nonempty answer goes to the OCC search judge (Qwen3.8-27B-FP8,
 non-thinking, temperature 0, 32 output tokens, constrained to YES or NO).

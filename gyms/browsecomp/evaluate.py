@@ -38,10 +38,9 @@ def create_judge():
                                   "structured_outputs": {"regex": "YES|NO"}})
 
 
-async def evaluate(task, output, directory):
-    answer = output.strip()
+async def evaluate(task, answer, directory):
     details = {"answer": answer}
-    if not answer:
+    if not answer.strip():
         return {**details, "status": "scored", "score": 0, "passed": False, "reason": "missing_final_answer"}
     messages = [{"role": "user", "content": JUDGE_PROMPT.format(
         question=task["question"], references=task.get("references", [task["answer"]]), answer=answer)}]

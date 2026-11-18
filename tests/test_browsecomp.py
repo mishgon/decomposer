@@ -88,7 +88,7 @@ def test_episode_artifacts_and_partial_capture(monkeypatch, tmp_path, error, age
     asyncio.run(run.episode(args))
     result = json.loads((directory / "result.json").read_text())
     assert result["status"] == ("timeout" if error else "finished")
-    assert result["evaluation"]["score"] == 1
+    assert result["evaluation"]["score"] == int(run.AGENTS[agent][1] == "decomposer")
     trace = json.loads((directory / "trace.json").read_text())
     assert (trace["model"], trace["harness"]) == run.AGENTS[agent]
     usage = json.loads((directory / "usage.json").read_text())
@@ -96,7 +96,8 @@ def test_episode_artifacts_and_partial_capture(monkeypatch, tmp_path, error, age
     assert (directory / "usage.json").exists()
     assert capture.call_args.kwargs["config"] == {"recursion_limit": 410}
     assert capture.call_args.kwargs["context"]["search_source"] == "browsecomp_plus"
-    assert capture.call_args.args[2]["messages"][0]["content"] == "Q"
+    suffix = "\n\n" + run.BOXED_FORMAT_EN if trace["harness"] == "decomposer" else ""
+    assert capture.call_args.args[2]["messages"][0]["content"] == "Q" + suffix
 
 
 def test_pass_metrics_count_infra_failures():
@@ -151,7 +152,7 @@ def test_compiled_researcher_search_open_finish_and_fresh_thread(monkeypatch, tm
     model = Model(responses=[
         AIMessage(content="", tool_calls=[{"id": "s", "name": "search", "args": {"query": "Q"}}]),
         AIMessage(content="", tool_calls=[{"id": "f", "name": "open", "args": {"url": "https://page"}}]),
-        AIMessage(content="", tool_calls=[{"id": "end", "name": "finish", "args": {"answer": "A", "sources": []}}]),
+        AIMessage(content="", tool_calls=[{"id": "bad", "name": "finish", "args": {"answer": "wrong", "sources": ["unknown"]}}, {"id": "end", "name": "finish", "args": {"answer": "A", "sources": []}}]),
     ])
     monkeypatch.setattr(agents, "create_model", lambda _: model)
     monkeypatch.setenv("BROWSECOMP_MODEL_LOG", str(tmp_path / "calls.jsonl"))
@@ -164,6 +165,7 @@ def test_compiled_researcher_search_open_finish_and_fresh_thread(monkeypatch, tm
     state = asyncio.run(graph.ainvoke({"messages": [{"role": "user", "content": "Q"}]}, context={"directory": str(tmp_path)}))
     assert state["pages"] == {"https://page": 1}
     assert state["messages"][-1].content == "A"
+    assert run.final_answer({"harness": "react", "messages": [message_to_dict(m) for m in state["messages"]]}) == "A"
     records = [json.loads(line) for line in (tmp_path / "calls.jsonl").read_text().splitlines()]
     assert sum(r["status"] == "success" for r in records) == 3
     # A separate invocation must not inherit URLs from the preceding episode.
@@ -343,3 +345,8 @@ def test_exact_answer_uses_judge(monkeypatch, tmp_path):
     result = asyncio.run(evaluate.evaluate({"question": "Where?", "answer": "Paris"}, "Paris", tmp_path))
     assert result["score"] == 1
     assert model.ainvoke.call_args.args[0][0]["content"].endswith("Proposed answer: Paris")
+
+def test_decomposer_boxed_answer():
+    trace = {"harness": "decomposer", "messages": [message_to_dict(AIMessage(
+        content=r"Earlier: \boxed{London}. Correction: \boxed{Paris}"))]}
+    assert run.final_answer(trace) == "Paris"

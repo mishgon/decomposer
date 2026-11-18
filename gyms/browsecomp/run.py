@@ -19,6 +19,8 @@ from gyms.infrastructure import failures, classify
 from decomposer.visualization import write_trace_html
 from gyms.browsecomp import REPO_ROOT
 from gyms.browsecomp.agents import AGENTS, RESEARCHER_MODEL, WORKER_BUDGET_SECONDS, WORKER_GRACE_SECONDS
+from external.wideseek_reward.qa_prompt import BOXED_FORMAT_EN
+from external.wideseek_reward.table_reward import extract_final_answer
 from gyms.browsecomp.evaluate import evaluate
 from gyms.wideseek import agentic_rag
 
@@ -33,25 +35,34 @@ def now():
     return datetime.now(timezone.utc).isoformat()
 
 
-def final_answer(trace, *, use_finish_answer=True):
+def final_answer(trace, *, browsecomp=True):
     last = trace["messages"][-1] if trace["messages"] else {}
     last = last.get("data", last)
     output = last.get("content", "") if last.get("type") == "ai" and not last.get("tool_calls") else ""
     if not isinstance(output, str):
         output = "\n".join(block.get("text", "") for block in output if isinstance(block, dict))
-    if use_finish_answer and output and last.get("additional_kwargs", {}).get("decomposer_report"):
-        # A nonempty report follows an accepted finish. Read its structured
-        # argument so citations appended to the report do not enter the judge.
+    if not browsecomp:
+        return output
+    if trace["harness"] == "decomposer":
+        boxed = extract_final_answer(output)
+        return boxed if boxed is not None else output.split("</think>")[-1]
+    if output and last.get("additional_kwargs", {}).get("decomposer_report"):
+        accepted_id = None
         for message in reversed(trace["messages"][:-1]):
-            for call in message.get("data", message).get("tool_calls", []):
-                if call["name"] == "finish":
-                    return call["args"]["answer"]
-    return output
+            data = message.get("data", message)
+            if data.get("type") == "tool" and data.get("name") == "finish" and data.get("artifact"):
+                accepted_id = data["tool_call_id"]
+            if data.get("type") == "ai":
+                return next((call["args"]["answer"] for call in data.get("tool_calls", [])
+                             if call["name"] == "finish" and call["id"] == accepted_id), "")
+    return ""
 
 
-async def episode(args, *, server_config=None, final_format="", evaluator=evaluate):
+async def episode(args, *, server_config=None, final_format=None, evaluator=evaluate):
     """Runs in its own process so server addresses and log paths cannot collide."""
     model_id, harness = AGENTS[args.agent]
+    if final_format is None:
+        final_format = "\n\n" + BOXED_FORMAT_EN if harness == "decomposer" else ""
     root = args.output_dir.resolve()
     task = json.loads((root / "task.json").read_text())
     os.environ["AGENTIC_RAG_URL"] = args.retrieval_url
@@ -88,7 +99,7 @@ async def episode(args, *, server_config=None, final_format="", evaluator=evalua
     if harness == "react":
         usage["react"] = usage.pop("decomposer")
     save(root / "usage.json", usage)
-    output = final_answer(trace, use_finish_answer=evaluator is evaluate)
+    output = final_answer(trace, browsecomp=evaluator is evaluate)
     try:
         result["evaluation"] = await asyncio.wait_for(evaluator(task, output, root), 180)
     except Exception as exc:
