@@ -23,6 +23,8 @@ def test_worker_has_time_budget_without_research_protocol(monkeypatch):
     worker = agents.researcher()
     assert [t.name for t in worker["tools"]] == ["search", "access"]
     assert [type(x).__name__ for x in worker["middleware"]][0] == "RunBudgetMiddleware"
+    assert agents.session_affinity in worker["middleware"]
+    assert agents.session_affinity in agents.researcher_occ_non_thinking()["middleware"]
     manager = agents.decomposer_sft_2_0_0()
     assert manager["agent_run_budget_seconds"] == 180
     assert manager["agent_shutdown_grace_seconds"] == 180
@@ -30,7 +32,7 @@ def test_worker_has_time_budget_without_research_protocol(monkeypatch):
     assert manager["agent_types"][0]["agent_type_id"] == "occ_4b_non_thinking"
 
 
-def test_react_can_finish_normally_after_more_than_32_calls(monkeypatch, tmp_path):
+def test_react_can_finish_normally_after_more_than_64_calls(monkeypatch, tmp_path):
     from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
     from langchain_core.messages import AIMessage
     class Model(FakeMessagesListChatModel):
@@ -38,14 +40,14 @@ def test_react_can_finish_normally_after_more_than_32_calls(monkeypatch, tmp_pat
         def bind_tools(self, tools, **kwargs):
             return self
     policy = Model(responses=[AIMessage(content="", tool_calls=[{
-        "name": "search", "args": {"query": "q"}, "id": str(i)}]) for i in range(33)] + [AIMessage(content="Done")])
+        "name": "search", "args": {"query": "q"}, "id": str(i)}]) for i in range(65)] + [AIMessage(content="Done")])
     monkeypatch.setattr(agents, "create_model", lambda _: policy)
     monkeypatch.setattr(tools, "request", AsyncMock(return_value={"results": []}))
     monkeypatch.setenv("BROWSECOMP_MODEL_LOG", str(tmp_path / "model_calls.jsonl"))
     state = asyncio.run(agents.researcher().ainvoke({"messages": [{"role": "user", "content": "Research"}]},
         config={"recursion_limit": 300}, context={"directory": str(tmp_path)}))
     assert state["messages"][-1].content == "Done"
-    assert tools.request.await_count == 33
+    assert tools.request.await_count == 65
     assert state["shutdown_at"] is None
 
 

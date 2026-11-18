@@ -7,6 +7,7 @@ from decomposer.prompts import AGENT_SYSTEM_PROMPT
 from decomposer.run_budget import RunBudgetMiddleware
 from gyms.widesearch.web_tools import TOOLS
 from gyms.wideseek.runtime import Context
+from gyms.browsecomp.agents import session_affinity
 from gyms.browsecomp.model_logging import log_model_call
 
 RESEARCHER_MODEL = "lmrouter/occ_4b_non_thinking"
@@ -20,7 +21,7 @@ def _researcher(model_id):
         create_model(model_id), tools=TOOLS,
         context_schema=Context,
         system_prompt=AGENT_SYSTEM_PROMPT,
-        middleware=[RunBudgetMiddleware(), log_model_call],
+        middleware=[RunBudgetMiddleware(), session_affinity, log_model_call],
     )
 
 
