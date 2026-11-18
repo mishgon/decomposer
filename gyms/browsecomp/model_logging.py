@@ -17,6 +17,7 @@ async def log_model_call(request, handler):
     await asyncio.to_thread(append_record, path, {
         "call_id": call_id, "status": "started", "started_at": started,
         "model": request.model.model_name,
+        "session_id": request.model_settings.get("extra_headers", {}).get("x-litellm-session-id"),
         "request_delta": [message_to_dict(m) for m in request_delta(request.messages)],
         "system_message": message_to_dict(request.system_message) if request.system_message else None,
     })

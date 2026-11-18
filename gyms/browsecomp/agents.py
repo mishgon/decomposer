@@ -1,6 +1,8 @@
 import os
 
 from langchain.agents import create_agent
+from langchain.agents.middleware import wrap_model_call
+from langgraph.config import get_config
 from decomposer.core import create_decomposer_agent
 from decomposer.models import create_model
 from gyms.wideseek import agentic_rag
@@ -15,12 +17,22 @@ WORKER_GRACE_SECONDS = None
 JUDGE_MODEL = "lmrouter/qwen_3_8_flash_next_non_thinking"
 
 
+@wrap_model_call
+async def session_affinity(request, handler):
+    if getattr(request.model, "openai_api_base", None) == "https://lmrouter.2a2i.org/v1":
+        settings = request.model_settings
+        headers = {**settings.get("extra_headers", {}),
+                   "x-litellm-session-id": get_config()["configurable"]["thread_id"]}
+        request = request.override(model_settings={**settings, "extra_headers": headers})
+    return await handler(request)
+
+
 def _researcher(model_id):
     return create_agent(
         create_model(model_id), tools=agentic_rag.TOOLS,
         context_schema=Context,
         system_prompt=agentic_rag.SYSTEM_PROMPT,
-        middleware=[agentic_rag.ResearchProtocol(max_turns=RESEARCHER_MAX_TURNS), log_model_call],
+        middleware=[agentic_rag.ResearchProtocol(max_turns=RESEARCHER_MAX_TURNS), session_affinity, log_model_call],
     )
 
 
