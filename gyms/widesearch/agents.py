@@ -56,7 +56,7 @@ class WebResearchLimits(AgentMiddleware):
         if last.tool_calls or last.invalid_tool_calls:
             replies = sum(isinstance(m, AIMessage) for m in messages[state["run_start"]:])
             if replies >= MAX_TURNS:
-                return {"messages": [AIMessage(content="")], "jump_to": "end"}
+                return {"messages": [AIMessage(id=last.id, content="")], "jump_to": "end"}
 
     async def awrap_model_call(self, request, handler):
         replies = sum(isinstance(m, AIMessage) for m in request.state["messages"][request.state["run_start"]:])

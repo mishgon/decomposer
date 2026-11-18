@@ -54,9 +54,10 @@ def test_react_reserves_call_64_for_the_final_answer(monkeypatch, tmp_path, last
     state = asyncio.run(agents.researcher().ainvoke({"messages": [{"role": "user", "content": "Research"}]},
         config={"recursion_limit": 300}, context={"directory": str(tmp_path)}))
     assert state["messages"][-1].content == ("" if last_tool else "Done")
+    assert not state["messages"][-1].tool_calls
     assert tools.request.await_count == 63
-    assert len([m for m in state["messages"] if isinstance(m, AIMessage)]) == 64 + bool(last_tool)
-    assert "last model call" in state["messages"][-3 if last_tool else -2].content
+    assert len([m for m in state["messages"] if isinstance(m, AIMessage)]) == 64
+    assert "last model call" in state["messages"][-2].content
 
 
 def test_api_error_returns_feedback_from_new_tools(monkeypatch, tmp_path):
