@@ -69,20 +69,15 @@ marked `interrupted`; stop the old runner first.
 
 ## Scoring Changes
 
-Agents are asked to wrap their final answer in `\boxed{}`, matching the WideSeek
-QA instruction. The evaluator uses WideSeek's balanced-brace parser to extract
-the last boxed answer, ignoring surrounding explanations. Without a box, it
-scores the full final text after any `</think>` marker and records `format_ok=false`.
-An empty answer, including an empty box, is marked `missing_final_answer`.
-The selected `answer` and `format_ok` are saved in the evaluation result; the raw
-response remains in the trace. JSON and source fields are not required.
+The single agent receives the question verbatim and submits its answer
+through `finish`. The judge receives the answer text without the source list
+appended by the harness. Decomposer receives the WideSeek depth SFT instruction to wrap its final answer in
+`\boxed{}`. The judge receives the last complete box. For an unboxed final
+response it scores the visible answer text.
 
-The old evaluator accepted bidirectional token inclusion, which could mark
-an underspecified answer correct. Only exact case-insensitive answers now bypass
-the equivalence judge. Invalid judge responses and provider errors are unscored,
-not ordinary wrong answers. This is our migrated answer-equivalence evaluator,
-not a claim of reproducing the official BrowseComp scorer. Historical results
-in `evals/browsecomp/history.md` also used different models and prompts.
+Every nonempty answer goes to the OCC search judge (Qwen3.8-27B-FP8,
+non-thinking, temperature 0, 32 output tokens, constrained to YES or NO).
+An empty answer scores zero. Judge errors remain unscored.
 
 ## Evaluation Variants
 

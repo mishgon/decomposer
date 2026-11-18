@@ -57,8 +57,8 @@ def test_retrieval_contract(monkeypatch):
 
 def test_judge_errors_are_unscored_and_inclusion_is_not_a_pass(monkeypatch, tmp_path):
     model = SimpleNamespace(bind=lambda **kwargs: model,
-                            ainvoke=AsyncMock(return_value=AIMessage(content='{"match": false}')))
-    monkeypatch.setattr(evaluate, "create_model", lambda _: model)
+                            ainvoke=AsyncMock(return_value=AIMessage(content='NO')))
+    monkeypatch.setattr(evaluate, "create_judge", lambda: model)
     task = {"question": "Which city?", "answer": "New York"}
     output = 'York'
     result = asyncio.run(evaluate.evaluate(task, output, tmp_path))
@@ -83,10 +83,12 @@ def test_episode_artifacts_and_partial_capture(monkeypatch, tmp_path, error, age
     monkeypatch.setattr(run, "agent_server", server)
     monkeypatch.setattr(run, "invoke_and_capture", capture)
     args = run.parser().parse_args(["--episode", "--output-dir", str(directory), "--agent", agent])
+    monkeypatch.setattr(evaluate, "create_judge", lambda: SimpleNamespace(
+        ainvoke=AsyncMock(return_value=AIMessage(content="YES"))))
     asyncio.run(run.episode(args))
     result = json.loads((directory / "result.json").read_text())
     assert result["status"] == ("timeout" if error else "finished")
-    assert result["evaluation"]["score"] == 1
+    assert result["evaluation"]["score"] == int(run.AGENTS[agent][1] == "decomposer")
     trace = json.loads((directory / "trace.json").read_text())
     assert (trace["model"], trace["harness"]) == run.AGENTS[agent]
     usage = json.loads((directory / "usage.json").read_text())
@@ -94,9 +96,8 @@ def test_episode_artifacts_and_partial_capture(monkeypatch, tmp_path, error, age
     assert (directory / "usage.json").exists()
     assert capture.call_args.kwargs["config"] == {"recursion_limit": 410}
     assert capture.call_args.kwargs["context"]["search_source"] == "browsecomp_plus"
-    assert capture.call_args.args[2]["messages"][0]["content"] == (
-        "Q\n\nIf you determine that no further external knowledge is required, "
-        "you have to wrap your final answer in \\boxed{}.")
+    suffix = "\n\n" + run.BOXED_FORMAT_EN if trace["harness"] == "decomposer" else ""
+    assert capture.call_args.args[2]["messages"][0]["content"] == "Q" + suffix
 
 
 def test_pass_metrics_count_infra_failures():
@@ -151,7 +152,7 @@ def test_compiled_researcher_search_open_finish_and_fresh_thread(monkeypatch, tm
     model = Model(responses=[
         AIMessage(content="", tool_calls=[{"id": "s", "name": "search", "args": {"query": "Q"}}]),
         AIMessage(content="", tool_calls=[{"id": "f", "name": "open", "args": {"url": "https://page"}}]),
-        AIMessage(content="", tool_calls=[{"id": "end", "name": "finish", "args": {"answer": "A", "sources": []}}]),
+        AIMessage(content="", tool_calls=[{"id": "bad", "name": "finish", "args": {"answer": "wrong", "sources": ["unknown"]}}, {"id": "end", "name": "finish", "args": {"answer": "A", "sources": []}}]),
     ])
     monkeypatch.setattr(agents, "create_model", lambda _: model)
     monkeypatch.setenv("BROWSECOMP_MODEL_LOG", str(tmp_path / "calls.jsonl"))
@@ -164,6 +165,7 @@ def test_compiled_researcher_search_open_finish_and_fresh_thread(monkeypatch, tm
     state = asyncio.run(graph.ainvoke({"messages": [{"role": "user", "content": "Q"}]}, context={"directory": str(tmp_path)}))
     assert state["pages"] == {"https://page": 1}
     assert state["messages"][-1].content == "A"
+    assert run.final_answer({"harness": "react", "messages": [message_to_dict(m) for m in state["messages"]]}) == "A"
     records = [json.loads(line) for line in (tmp_path / "calls.jsonl").read_text().splitlines()]
     assert sum(r["status"] == "success" for r in records) == 3
     # A separate invocation must not inherit URLs from the preceding episode.
@@ -332,54 +334,19 @@ def test_resume_keeps_completed_episodes_and_archives_partial_logs(monkeypatch, 
     assert result["status"] == "needs_attention"
 
 
-@pytest.mark.parametrize('output,score,reason', [
-    ('  New York\n', 1, 'exact_match'),
-    ('\n  ', 0, 'missing_final_answer'),
-])
-def test_plain_answer_and_empty_response_need_no_judge(monkeypatch, tmp_path, output, score, reason):
-    factory = Mock()
-    monkeypatch.setattr(evaluate, 'create_model', factory)
-    result = asyncio.run(evaluate.evaluate({'question': 'Which city?', 'answer': 'New York'}, output, tmp_path))
-    assert result['score'] == score
-    assert result['reason'] == reason
-    factory.assert_not_called()
+def test_empty_answer_skips_judge(tmp_path):
+    result = asyncio.run(evaluate.evaluate({"question": "Where?", "answer": "Paris"}, " ", tmp_path))
+    assert result["reason"] == "missing_final_answer"
 
 
-@pytest.mark.parametrize('output,verdict', [
-    ('The answer is New York.', True),
-    ('New York or Boston; I cannot determine which.', False),
-    ('<tool_call><function=search>New York</function></tool_call>', False),
-])
-def test_entire_final_text_is_sent_to_judge(monkeypatch, tmp_path, output, verdict):
-    model = SimpleNamespace(bind=lambda **kwargs: model,
-                            ainvoke=AsyncMock(return_value=AIMessage(content=json.dumps({'match': verdict}))))
-    monkeypatch.setattr(evaluate, 'create_model', lambda _: model)
-    result = asyncio.run(evaluate.evaluate({'question': 'Which city?', 'answer': 'New York'}, output, tmp_path))
-    assert result['passed'] is verdict
-    messages = model.ainvoke.call_args.args[0]
-    assert json.loads(messages[1]['content'])['generated'] == output
-    assert json.loads((tmp_path / 'judge.json').read_text())['messages'] == messages
-    assert result['format_ok'] is False
-    assert result['answer'] == output
+def test_exact_answer_uses_judge(monkeypatch, tmp_path):
+    model = SimpleNamespace(ainvoke=AsyncMock(return_value=AIMessage(content="YES")))
+    monkeypatch.setattr(evaluate, "create_judge", lambda: model)
+    result = asyncio.run(evaluate.evaluate({"question": "Where?", "answer": "Paris"}, "Paris", tmp_path))
+    assert result["score"] == 1
+    assert model.ainvoke.call_args.args[0][0]["content"].endswith("Proposed answer: Paris")
 
-
-@pytest.mark.parametrize('output,answer,format_ok', [
-    (r'Candidate Boston. \boxed{New York} More explanation.', 'New York', True),
-    (r'\boxed{Boston} Correction: \boxed{New York}', 'New York', True),
-    (r'Evidence. \boxed{fly\text{-}by} Caveat.', r'fly\text{-}by', True),
-    (r'<think>\boxed{Boston}</think>New York', 'New York', False),
-    (r'New York. \boxed{}', '', False),
-    (r'Incomplete \boxed{New York', r'Incomplete \boxed{New York', False),
-])
-def test_boxed_answer_selection(monkeypatch, tmp_path, output, answer, format_ok):
-    model = SimpleNamespace(bind=lambda **kwargs: model,
-                            ainvoke=AsyncMock(return_value=AIMessage(content='{"match": false}')))
-    monkeypatch.setattr(evaluate, 'create_model', lambda _: model)
-    result = asyncio.run(evaluate.evaluate({'question': 'Which?', 'answer': 'other'}, output, tmp_path))
-    assert result['answer'] == answer
-    assert result['format_ok'] is format_ok
-    if answer:
-        assert json.loads(model.ainvoke.call_args.args[0][1]['content'])['generated'] == answer
-    else:
-        assert result['reason'] == 'missing_final_answer'
-        model.ainvoke.assert_not_called()
+def test_decomposer_boxed_answer():
+    trace = {"harness": "decomposer", "messages": [message_to_dict(AIMessage(
+        content=r"Earlier: \boxed{London}. Correction: \boxed{Paris}"))]}
+    assert run.final_answer(trace) == "Paris"
