@@ -93,6 +93,7 @@ def test_episode_artifacts_and_partial_capture(monkeypatch, tmp_path, error, age
     assert ("react" in usage) == (run.AGENTS[agent][1] == "react")
     assert (directory / "usage.json").exists()
     assert capture.call_args.kwargs["config"] == {"recursion_limit": 410}
+    assert capture.call_args.kwargs["context"]["search_source"] == "browsecomp_plus"
     assert capture.call_args.args[2]["messages"][0]["content"] == (
         "Q\n\nIf you determine that no further external knowledge is required, "
         "you have to wrap your final answer in \\boxed{}.")
@@ -271,7 +272,7 @@ def test_registered_factories_match_trace_models_and_worker_identity(monkeypatch
         assert config["agent_types"] == [expected_worker]
 
 
-@pytest.mark.parametrize("mismatch", [None, "agent", "timeout", "running"])
+@pytest.mark.parametrize("mismatch", [None, "agent", "timeout", "running", "source"])
 def test_resume_keeps_completed_episodes_and_archives_partial_logs(monkeypatch, tmp_path, mismatch):
     data = tmp_path / "tasks.jsonl"
     data.write_text(json.dumps({"task_id": "a", "question": "Q", "answer": "A"}) + "\n")
@@ -290,13 +291,15 @@ def test_resume_keeps_completed_episodes_and_archives_partial_logs(monkeypatch, 
         "finished_at": run.now(), "assistant_id": "researcher", "tasks": ["a"],
         "repetitions": 3, "config": config, "provenance": {
             "revision": run.subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=run.REPO_ROOT, text=True).strip(),
-            "source": run.agentic_rag.SOURCE, "researcher_max_turns": run.agentic_rag.MAX_TURNS,
+            "source": args.retrieval_source, "researcher_max_turns": run.agentic_rag.MAX_TURNS,
             "data_sha256": run.hashlib.sha256(data.read_bytes()).hexdigest(), "backend": args.retrieval_url,
             "model": run.AGENTS[args.agent][0], "worker_model": None, "worker_budget_seconds": None, "worker_grace_seconds": None,
         }, "episodes": [{"task": "a", "repetition": 1,
             "status": "finished", "evaluation": {"score": 1, "passed": True}}]}
     if mismatch == "agent":
         manifest["assistant_id"] = "decomposer"
+    elif mismatch == "source":
+        manifest["provenance"]["source"] = "wikipedia"
     elif mismatch == "timeout":
         manifest["config"]["timeout"] = 100
     elif mismatch == "running":
@@ -306,6 +309,7 @@ def test_resume_keeps_completed_episodes_and_archives_partial_logs(monkeypatch, 
     calls = []
     async def spawn(*command, **kwargs):
         calls.append(command)
+        assert command[command.index("--retrieval-source") + 1] == args.retrieval_source
         directory = run.Path(command[command.index("--output-dir") + 1])
         assert not (directory / "model_calls.jsonl").exists()
         return SimpleNamespace(returncode=1, wait=AsyncMock(return_value=1))

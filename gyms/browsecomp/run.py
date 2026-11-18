@@ -54,7 +54,7 @@ async def episode(args, *, server_config=None, final_format=FINAL_FORMAT, evalua
                 os.environ["BROWSECOMP_AGENT_URL"], args.agent,
                 {"messages": [{"role": "user", "content": task["question"] + final_format}]},
                 timeout=args.timeout, config={"recursion_limit": 410},
-                context={"directory": str(root)},
+                context={"directory": str(root), "search_source": args.retrieval_source},
             )
     except Exception as exc:
         error = exc
@@ -110,7 +110,7 @@ async def main(args, *, episode_module="gyms.browsecomp.run", preflight_check=No
     config = {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, text=True).strip()
     provenance = {"revision": revision, "data_sha256": hashlib.sha256(args.data.read_bytes()).hexdigest(),
-                  "backend": args.retrieval_url, "source": agentic_rag.SOURCE,
+                  "backend": args.retrieval_url, "source": args.retrieval_source,
                   "researcher_max_turns": agentic_rag.MAX_TURNS, "model": AGENTS[args.agent][0],
                   "worker_model": RESEARCHER_MODEL if AGENTS[args.agent][1] == "decomposer" else None,
                   "worker_budget_seconds": WORKER_BUDGET_SECONDS if AGENTS[args.agent][1] == "decomposer" else None,
@@ -177,6 +177,7 @@ async def main(args, *, episode_module="gyms.browsecomp.run", preflight_check=No
             save(directory / "task.json", task)
             command = [sys.executable, "-m", episode_module, "--episode",
                        "--agent", args.agent, "--output-dir", str(directory),
+                       "--retrieval-source", args.retrieval_source,
                        "--retrieval-url", args.retrieval_url, "--timeout", str(args.timeout),
                        "--repetition", str(repetition)]
             env = {**os.environ, "PYTHONPATH": f"{REPO_ROOT / 'src'}:{REPO_ROOT}"}
@@ -261,6 +262,7 @@ def parser():
     cli.add_argument("--data", type=Path, default=REPO_ROOT / "artifacts/gyms/browsecomp/tasks.jsonl")
     cli.add_argument("--output-dir", type=Path, default=REPO_ROOT / "artifacts/gyms/browsecomp")
     cli.add_argument("--retrieval-url", default=os.environ.get("AGENTIC_RAG_URL", "https://lmrouter.2a2i.org/rag"))
+    cli.add_argument("--retrieval-source", default="browsecomp_plus")
     cli.add_argument("--resume", type=Path, help="Continue an interrupted run directory, keeping completed episodes")
     cli.add_argument("--concurrency", type=int, default=2)
     cli.add_argument("-n", "--repetitions", type=int, default=1)

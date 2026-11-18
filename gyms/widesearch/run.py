@@ -34,7 +34,7 @@ def parser():
     cli = browsecomp.parser()
     cli.description = __doc__
     cli.set_defaults(data=TASKS, output_dir=browsecomp.REPO_ROOT / "artifacts/evals/widesearch",
-                     agent="decomposer_sft_1_2_0", retrieval_url=BACKEND)
+                     agent="decomposer_sft_1_2_0", retrieval_url=BACKEND, retrieval_source="wikipedia")
     return cli
 
 

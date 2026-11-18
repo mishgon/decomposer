@@ -60,7 +60,7 @@ def _transient(error):
 async def _post(method, payload):
     url, headers = search_api()
     async with httpx.AsyncClient(timeout=60, trust_env=False) as client:
-        response = await client.post(url + "/" + method, headers=headers, json={**payload, "source": SOURCE})
+        response = await client.post(url + "/" + method, headers=headers, json={"source": SOURCE, **payload})
         response.raise_for_status()
         return response.json()
 
@@ -77,6 +77,7 @@ async def health():
 
 
 async def request_search_api(method, payload, runtime):
+    payload = {**payload, "source": runtime.context.get("search_source", SOURCE)}
     row = {"tool": method, "arguments": payload, "started_at": time.time()}
     path = (await asyncio.to_thread(directory, runtime.context)) / "tool_calls" / f"{uuid4().hex}.json"
     try:

@@ -2,6 +2,7 @@
 import asyncio
 import json
 from pathlib import Path
+from typing import NotRequired
 import sqlite3
 import time
 from uuid import uuid4
@@ -38,6 +39,7 @@ async def close_model(policy):
 
 class Context(RunBudgetContext):
     directory: str
+    search_source: NotRequired[str]
 
 
 class BudgetExceeded(RuntimeError):
