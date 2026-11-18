@@ -21,9 +21,8 @@ private. The optional datasets dependency is needed only for preparation.
 Load `LLM_PROXY_MASTER_KEY` for models and `AGENTIC_RAG_API_KEY` for retrieval.
 The default Flash Next non-thinking manager delegates to OCC-4B non-thinking.
 Sampling comes from `decomposer.models`. Both workers and standalone researchers
-use the shared search, open, find and finish tools. BrowseComp disables the
-researcher model-turn cap. Each delegated run has 180 seconds for research and
-180 more seconds to finish. Standalone researchers have no run budget.
+use the shared search, open, find and finish tools. Both have up to 64 model calls per run,
+with the last reserved for finish, and no per-run time budget.
 LangGraph recursion limits still apply.
 The outer episode timeout remains 45 minutes.
 

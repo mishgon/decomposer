@@ -264,8 +264,8 @@ def test_registered_factories_match_trace_models_and_worker_identity(monkeypatch
         assert config["tools"] == agents.agentic_rag.TOOLS
     else:
         assert config["decomposer_model"] == model
-        assert config["agent_run_budget_seconds"] == 180
-        assert config["agent_shutdown_grace_seconds"] == 180
+        assert config["agent_run_budget_seconds"] is None
+        assert config["agent_shutdown_grace_seconds"] is None
         expected_worker = {
             "agent_type_id": "occ_4b_non_thinking", "assistant_id": "researcher",
             "description": "OCC-4B non-thinking agent equipped with search, open, find and finish tools.",
@@ -293,7 +293,7 @@ def test_resume_keeps_completed_episodes_and_archives_partial_logs(monkeypatch, 
         "finished_at": run.now(), "assistant_id": "researcher", "tasks": ["a"],
         "repetitions": 3, "config": config, "provenance": {
             "revision": run.subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=run.REPO_ROOT, text=True).strip(),
-            "source": args.retrieval_source, "researcher_max_turns": None,
+            "source": args.retrieval_source, "researcher_max_turns": 64,
             "data_sha256": run.hashlib.sha256(data.read_bytes()).hexdigest(), "backend": args.retrieval_url,
             "model": run.AGENTS[args.agent][0], "worker_model": None, "worker_budget_seconds": None, "worker_grace_seconds": None,
         }, "episodes": [{"task": "a", "repetition": 1,
@@ -351,9 +351,12 @@ def test_decomposer_boxed_answer():
         content=r"Earlier: \boxed{London}. Correction: \boxed{Paris}"))]}
     assert run.final_answer(trace) == "Paris"
 
-@pytest.mark.parametrize("turn", [31, 32, 33])
-def test_researcher_continues_past_old_turn_limit(monkeypatch, turn):
+def test_researcher_turn_limit(monkeypatch):
     monkeypatch.setattr(run.agentic_rag, "prompt_tokens", lambda *args: 1)
     protocol = run.agentic_rag.ResearchProtocol(max_turns=run.RESEARCHER_MAX_TURNS)
-    state = {"completed_turns": turn, "messages": [], "shutdown_at": None, "output_tokens": 0}
+    state = {"completed_turns": 62, "messages": [], "shutdown_at": None, "output_tokens": 0}
     assert protocol.before_model(state, None) is None
+    state["completed_turns"] = 63
+    assert protocol.before_model(state, None)["shutdown_requested"]
+    state["completed_turns"] = 64
+    assert protocol.before_model(state, None)["end_status"] == "turn_limit"
