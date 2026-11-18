@@ -10,8 +10,8 @@ from gyms.browsecomp.model_logging import log_model_call
 RESEARCHER_MODEL = "lmrouter/occ_4b_non_thinking"
 DECOMPOSER_MODEL = "lmrouter/qwen_3_8_flash_next_non_thinking"
 RESEARCHER_MAX_TURNS = None
-WORKER_BUDGET_SECONDS = None
-WORKER_GRACE_SECONDS = None
+WORKER_BUDGET_SECONDS = 180
+WORKER_GRACE_SECONDS = 180
 JUDGE_MODEL = "lmrouter/qwen_3_8_flash_next_non_thinking"
 
 

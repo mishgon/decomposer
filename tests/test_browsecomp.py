@@ -264,8 +264,8 @@ def test_registered_factories_match_trace_models_and_worker_identity(monkeypatch
         assert config["tools"] == agents.agentic_rag.TOOLS
     else:
         assert config["decomposer_model"] == model
-        assert config["agent_run_budget_seconds"] is None
-        assert config["agent_shutdown_grace_seconds"] is None
+        assert config["agent_run_budget_seconds"] == 180
+        assert config["agent_shutdown_grace_seconds"] == 180
         expected_worker = {
             "agent_type_id": "occ_4b_non_thinking", "assistant_id": "researcher",
             "description": "OCC-4B non-thinking agent equipped with search, open, find and finish tools.",
