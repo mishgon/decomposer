@@ -20,6 +20,13 @@ class BudgetTests(unittest.TestCase):
             for _ in range(100):
                 self.assertIsNone(reserve(path))
 
+    def test_researcher_reserves_its_generation_limit(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "episode"
+            init_budget(path, tokens=20000)
+            self.assertEqual(reserve(path, 16384), 16384)
+            self.assertEqual(reserve(path, 16384), 3616)
+
     def test_shared_budget_cannot_be_overspent(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / "episode"

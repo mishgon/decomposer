@@ -211,7 +211,7 @@ def test_grace_keeps_finish_available(monkeypatch, tmp_path):
     class InspectTools(AgentMiddleware):
         async def awrap_model_call(self, request, handler):
             assert request.tools == agentic_rag.TOOL_SCHEMAS
-            assert request.model_settings["max_tokens"] == 4096
+            assert request.model_settings["max_tokens"] == 16384
             assert request.messages[-1].content == agentic_rag.FINISH_REQUEST
             return await handler(request)
 
@@ -225,7 +225,7 @@ def test_grace_keeps_finish_available(monkeypatch, tmp_path):
 
 
 def test_context_limit_stops_before_model_call(monkeypatch, tmp_path):
-    monkeypatch.setattr(agentic_rag, "prompt_tokens", lambda messages, tools: 65536)
+    monkeypatch.setattr(agentic_rag, "prompt_tokens", lambda messages, tools: 131072)
     tmp_path = tmp_path / "episode"
     init_budget(tmp_path)
     policy = ToolCallingModel(responses=[AIMessage(content="must not run"), AIMessage(content="unused")])
@@ -240,7 +240,7 @@ def test_context_limit_stops_before_model_call(monkeypatch, tmp_path):
     (("search", {"query": "must not execute"}), "turn_limit"),
     (("finish", {"answer": "", "sources": []}), "turn_limit"),
 ])
-def test_last_of_32_model_calls_only_allows_finish_and_resets_next_run(
+def test_last_of_64_model_calls_only_allows_finish_and_resets_next_run(
     monkeypatch, tmp_path, last_call, expected_status,
 ):
     from unittest.mock import AsyncMock
@@ -251,7 +251,7 @@ def test_last_of_32_model_calls_only_allows_finish_and_resets_next_run(
     tmp_path = tmp_path / "episode"
     init_budget(tmp_path)
     policy = ToolCallingModel(responses=[
-        *(calls(("search", {"query": f"question {i}"})) for i in range(31)),
+        *(calls(("search", {"query": f"question {i}"})) for i in range(63)),
         calls(last_call),
         calls(("finish", {"answer": "Next task", "sources": []})),
     ])
@@ -259,9 +259,9 @@ def test_last_of_32_model_calls_only_allows_finish_and_resets_next_run(
     config = {"configurable": {"thread_id": "test"}, "recursion_limit": 500}
     context = {"directory": str(tmp_path), **CONTEXT}
     state = asyncio.run(graph.ainvoke({"messages": [HumanMessage("Question")]}, config, context=context))
-    assert policy.i == 32
-    assert post.await_count == 31
-    assert state["completed_turns"] == 32
+    assert policy.i == 64
+    assert post.await_count == 63
+    assert state["completed_turns"] == 64
     assert state["shutdown_at"] is None
     assert state["timeout_at"] is None
     assert state["end_status"] == expected_status
@@ -281,7 +281,7 @@ def test_output_limit_stops_before_another_model_call(monkeypatch, tmp_path):
     tmp_path = tmp_path / "episode"
     init_budget(tmp_path)
     response = calls(("search", {"query": "question"}))
-    response.usage_metadata = {"input_tokens": 100, "output_tokens": 65536, "total_tokens": 65636}
+    response.usage_metadata = {"input_tokens": 100, "output_tokens": 131072, "total_tokens": 131172}
     policy = ToolCallingModel(responses=[response, AIMessage(content="must not run")])
     state = asyncio.run(agents.react(policy, None).ainvoke(
         {"messages": [HumanMessage("Question")]}, {"configurable": {"thread_id": "test"}},
@@ -383,7 +383,7 @@ def test_wire_schemas_and_followup_history_match_protocol(monkeypatch, tmp_path)
         assert payload['model'] == 'occ-4b'
         assert payload['chat_template_kwargs']['enable_thinking'] is False
         assert (payload['temperature'], payload['top_p'], payload['top_k']) == (.7, .8, 20)
-        assert payload.get('max_tokens', payload.get('max_completion_tokens')) == 4096
+        assert payload.get('max_tokens', payload.get('max_completion_tokens')) == 16384
         assert payload['messages'][0] == {'role': 'system', 'content': (
             Path(__file__).parent / 'fixtures/agentic_rag/system_prompt.txt').read_text()}
     messages = requests[-1]['messages']
@@ -439,7 +439,7 @@ def test_malformed_call_preceding_finish_receives_feedback_in_original_order(mon
     assert state['end_status'] == 'finished'
 
 
-@pytest.mark.parametrize("tokens", [100, 65536])
+@pytest.mark.parametrize("tokens", [100, 131072])
 def test_async_context_check_runs_tokenization_off_event_loop(monkeypatch, tmp_path, tokens):
     checked = []
 
@@ -457,7 +457,7 @@ def test_async_context_check_runs_tokenization_off_event_loop(monkeypatch, tmp_p
         {"messages": [HumanMessage("Question")]},
         {"configurable": {"thread_id": "off-loop"}}, context={"directory": str(tmp_path)}))
     assert checked
-    if tokens == 65536:
+    if tokens == 131072:
         assert state["end_status"] == "context_limit"
     else:
         assert state["messages"][-1].content == "Done"

@@ -1,8 +1,8 @@
 """The monorepo's cited-search researcher harness over its hosted Search API.
 
-Prompts, tool descriptions and settings follow the monorepo at 1a73e8a:
+Prompts, tool descriptions follow the monorepo at 1a73e8a:
 common/tools/agentic_rag.py, common/toolsets/agentic_rag_search.py, common/tasks/agentic_rag.py
-and configs/filter_difficulty/agentic_rag.toml. A run allows 32 model calls, with the last
+and configs/filter_difficulty/agentic_rag.toml. A run allows 64 model calls, with the last
 reserved for finish. The gyms impose no per-run wall-clock budget.
 """
 import asyncio
@@ -224,17 +224,22 @@ def _merge(pages, update):
 
 INVALID_TURN = "No valid tool was called. Check the tool name and argument format, then call a tool correctly. If you want to finish, call finish with all required arguments."
 FINISH_REQUEST = "Your work budget has expired. Call finish using the evidence already collected. No other tools are allowed. Follow the answer and source requirements in the system instructions and the finish tool description."
-MAX_TURNS = 32
+MAX_TURNS = 64
 LAST_TURN_REQUEST = "This is your last model call. Call finish exactly once using the evidence already collected. No other tools are allowed. Follow the answer and source requirements in the system instructions and the finish tool description."
 
 
 @lru_cache
-def context_tokenizer(model="Qwen/Qwen3.5-4B"):
+def context_tokenizer():
     from transformers import AutoTokenizer
-    return AutoTokenizer.from_pretrained(model)
+    local = os.getenv("OCC_CONTEXT_TOKENIZER") or os.getenv("BROWSECOMP_CONTEXT_TOKENIZER")
+    if local:
+        return AutoTokenizer.from_pretrained(local)
+    return AutoTokenizer.from_pretrained(
+        "decomposer-datasets/decomposer-manager-qwen35-4b-sft", subfolder="bases/night26-pure100",
+    )
 
 
-def prompt_tokens(messages, tools, tokenizer_model="Qwen/Qwen3.5-4B", *, system_prompt=SYSTEM_PROMPT):
+def prompt_tokens(messages, tools, *, system_prompt=SYSTEM_PROMPT):
     wire = convert_to_openai_messages([SystemMessage(system_prompt), *model_messages(messages)])
     for message in wire:
         for call in message.get("tool_calls", []):
@@ -244,7 +249,7 @@ def prompt_tokens(messages, tools, tokenizer_model="Qwen/Qwen3.5-4B", *, system_
                     call["function"]["arguments"] = json.loads(arguments)
                 except json.JSONDecodeError:
                     call["function"]["arguments"] = {"invalid_arguments": arguments}
-    return len(context_tokenizer(tokenizer_model).apply_chat_template(
+    return len(context_tokenizer().apply_chat_template(
         wire, tools=[convert_to_openai_tool(tool) for tool in tools] or None,
         tokenize=True, add_generation_prompt=True, enable_thinking=False))
 
@@ -262,9 +267,9 @@ class SearchState(RunBudgetState):
 class ResearchProtocol(RunBudgetMiddleware):
     """Execute the original tool protocol with model-turn and wall-clock limits."""
     state_schema = SearchState
-    context_limit = 65536
-    output_limit = 65536
-    max_tokens = 4096
+    context_limit = 131072
+    output_limit = 131072
+    max_tokens = 16384
 
     def count_prompt_tokens(self, messages):
         return prompt_tokens(messages, TOOL_SCHEMAS)
