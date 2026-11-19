@@ -65,13 +65,13 @@ def init_budget(path, calls=None, tokens=None):
         db.execute("INSERT INTO budget VALUES (?,?)", (calls, tokens))
 
 
-def reserve(path):
+def reserve(path, per_call_limit=4096):
     with sqlite3.connect(path / "budget.sqlite", timeout=30) as db:
         db.execute("BEGIN IMMEDIATE")
         calls, tokens = db.execute("SELECT calls,tokens FROM budget").fetchone()
         if (calls is not None and calls < 1) or (tokens is not None and tokens < 1):
             raise BudgetExceeded("Shared episode model budget exhausted")
-        limit = min(tokens, 4096) if tokens is not None else None
+        limit = min(tokens, per_call_limit) if tokens is not None else None
         db.execute("UPDATE budget SET calls=calls-1,tokens=tokens-?", (limit,))
     return limit
 
@@ -87,7 +87,7 @@ class ModelLog(AgentMiddleware):
 
     async def awrap_model_call(self, request, handler):
         path = await asyncio.to_thread(directory, request.runtime.context)
-        limit = await asyncio.to_thread(reserve, path)
+        limit = await asyncio.to_thread(reserve, path, request.model_settings.get("max_tokens", 4096))
         log = path / "model_calls.jsonl"
         started = time.monotonic()
         row = {"call_id": uuid4().hex, "role": self.role,

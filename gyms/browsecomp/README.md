@@ -32,7 +32,8 @@ The default endpoint is `https://lmrouter.2a2i.org/rag`. Override it with
 `AGENTIC_RAG_URL` or `--retrieval-url` for a compatible Search API.
 Preflight checks the authenticated health endpoint with a 30-second deadline.
 
-Set `BROWSECOMP_CONTEXT_TOKENIZER` to the night26-pure100 tokenizer directory.
+Set `OCC_CONTEXT_TOKENIZER` to the local night26-pure100 tokenizer directory for offline runs.
+The default loads `bases/night26-pure100` from the private SFT model repository. The existing `BROWSECOMP_CONTEXT_TOKENIZER` variable is also supported.
 Both OCC-4B researcher roles allow 16,384 output tokens per call, a context of
 131,072 tokens and 131,072 cumulative output tokens. Install this gym's
 requirements and cache the tokenizer before running offline:

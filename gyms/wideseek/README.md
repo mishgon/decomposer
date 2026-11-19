@@ -18,10 +18,11 @@ Both `react` and Decomposer researchers use `occ-4b` non-thinking and the same
 `search`, `open`, `find`, `finish` protocol over the API's `wikipedia` source.
 Only a valid `finish` submits an answer. Invalid turns and repeated identical
 calls terminate after three attempts, as in the colleagues' harness.
-Researchers have no per-run wall-clock budget and at most 32 model calls per run.
-The 32nd call permits only `finish`, as in the colleagues'
-harness. Context and cumulative output limits are 65,536 tokens;
-individual responses allow 4,096 tokens.
+Researchers have no per-run wall-clock budget and at most 64 model calls per run.
+The 64th call permits only `finish`. Context and cumulative output limits are 131,072 tokens;
+individual responses allow 16,384 tokens.
+Set `OCC_CONTEXT_TOKENIZER` to the local night26-pure100 tokenizer directory for offline runs.
+The default loads `bases/night26-pure100` from the private SFT model repository.
 
 ## Tasks and Raw Execution
 

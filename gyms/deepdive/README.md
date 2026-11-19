@@ -53,9 +53,11 @@ The gym reuses WideSeek's Decomposer/React agents and QA evaluator. The coordina
 and judge use hosted Qwen3.8 Flash Next; researchers use hosted `occ-4b`
 without thinking. `react` uses the same researcher directly. Researchers use
 `search`, `open`, `find`, and `finish`, without a per-run wall-clock budget.
-A valid `finish` is required. Each run allows 32 model calls,
-with the last reserved for `finish`, as in the colleagues' harness;
-context/output limits match the colleagues' harness (65,536 tokens).
+A valid `finish` is required. Each run allows 64 model calls,
+with the last reserved for `finish`. Context and cumulative output limits are
+131,072 tokens each, with 16,384 tokens per response.
+Set `OCC_CONTEXT_TOKENIZER` to the local night26-pure100 tokenizer directory for offline runs.
+The default loads `bases/night26-pure100` from the private SFT model repository.
 The manager keeps recursion 410 and the episode deadline is 45 minutes.
 
 The QA evaluator extracts the boxed final answer and asks the judge whether it
